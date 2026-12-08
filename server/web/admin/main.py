@@ -1,4 +1,4 @@
-"""Administration (intranet) : clients et routeurs autorisés.
+"""Administration (intranet) : routeurs autorisés (les comptes clients viennent du service clientèle).
 
 Ce service n'a PAS d'authentification applicative : il ne doit être joignable que depuis
 l'intranet de l'opérateur (écoute sur 127.0.0.1, vhost Apache restreint par adresse IP, jamais
@@ -12,7 +12,7 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
@@ -23,7 +23,7 @@ from commun import validation as v
 from commun.config_routeur import config_par_defaut, deplacer_fichier, ecrire_fichier, generer_rsc, supprimer_fichier
 from commun.db import Client, Routeur, session_bdd
 from commun.parametres import parametres
-from commun.securite import EntetesSecurite, hacher, jeton_csrf, verifier_csrf
+from commun.securite import EntetesSecurite, jeton_csrf, verifier_csrf
 
 RACINE = Path(__file__).resolve().parent.parent
 P = parametres()
@@ -51,14 +51,6 @@ def flash(request: Request, categorie: str, texte: str) -> None:
     request.session.setdefault("flash", []).append({"categorie": categorie, "texte": texte})
 
 
-def _liste_clients(bdd: Session) -> list[dict]:
-    nb = func.count(Routeur.id)
-    lignes = bdd.execute(select(Client, nb).outerjoin(Routeur, Routeur.id_client == Client.id)
-                         .group_by(Client.id).order_by(Client.nom, Client.prenom)).all()
-    return [{"id": c.id, "nom": c.nom, "prenom": c.prenom, "email": c.email, "telephone": c.telephone or "",
-             "nb_routeurs": n} for c, n in lignes]
-
-
 def _liste_routeurs(bdd: Session) -> list[dict]:
     lignes = bdd.execute(select(Routeur, Client).join(Client, Client.id == Routeur.id_client)
                          .order_by(Routeur.id)).all()
@@ -67,7 +59,9 @@ def _liste_routeurs(bdd: Session) -> list[dict]:
 
 
 def _clients_pour_liste(bdd: Session) -> list[dict]:
-    return [{"id": c["id"], "nom": c["nom"], "prenom": c["prenom"], "email": c["email"]} for c in _liste_clients(bdd)]
+    """Clients proposés dans la liste déroulante (leurs comptes sont gérés ailleurs)."""
+    clients = bdd.scalars(select(Client).order_by(Client.nom, Client.prenom)).all()
+    return [{"id": c.id, "nom": c.nom, "prenom": c.prenom, "email": c.email} for c in clients]
 
 
 def _nom_contrainte(e: IntegrityError) -> str:
@@ -208,43 +202,3 @@ def supprimer_routeur(identifiant: int, request: Request, bdd: Session = Depends
     supprimer_fichier(mac)
     flash(request, "succes", f"Le routeur {mac} a été retiré.")
     return RedirectResponse("/routeurs", status_code=303)
-
-
-# ---------------------------------------------------------------- clients
-@app.get("/clients")
-def page_clients(request: Request, bdd: Session = Depends(session_bdd)):
-    return rendre(request, "admin/clients.html", {"page_active": "clients", "clients": _liste_clients(bdd)})
-
-
-@app.post("/clients", dependencies=[Depends(verifier_csrf)])
-def creer_client(request: Request, prenom: str = Form(""), nom: str = Form(""), email: str = Form(""),
-                 telephone: str = Form(""), mot_de_passe: str = Form(""), bdd: Session = Depends(session_bdd)):
-    erreurs: dict[str, str] = {}
-    valeurs: dict = {}
-    for champ, fonction, args in (("prenom", v.nom_personne, (prenom, "Prénom")), ("nom", v.nom_personne, (nom, "Nom")),
-                                  ("email", v.email, (email,)), ("telephone", v.telephone, (telephone,)),
-                                  ("mot_de_passe", v.mot_de_passe, (mot_de_passe,))):
-        try:
-            valeurs[champ] = fonction(*args)
-        except v.ErreurSaisie as e:
-            erreurs[champ] = str(e)
-    if "email" in valeurs and bdd.scalar(select(Client.id).where(Client.email == valeurs["email"])):
-        erreurs["email"] = "Un client utilise déjà cette adresse e-mail."
-
-    def echec(erreurs):
-        flash(request, "erreur", "Le client n'a pas été créé : corrigez les champs signalés.")
-        return rendre(request, "admin/clients.html", {
-            "page_active": "clients", "clients": _liste_clients(bdd), "erreurs": erreurs,
-            "formulaire": {"prenom": prenom, "nom": nom, "email": email, "telephone": telephone}}, 422)
-
-    if erreurs:
-        return echec(erreurs)
-    try:
-        bdd.add(Client(prenom=valeurs["prenom"], nom=valeurs["nom"], email=valeurs["email"],
-                       telephone=valeurs["telephone"], mot_de_passe=hacher(valeurs["mot_de_passe"])))
-        bdd.commit()
-    except IntegrityError:
-        bdd.rollback()
-        return echec({"email": "Un client utilise déjà cette adresse e-mail."})
-    flash(request, "succes", f"Le client {valeurs['prenom']} {valeurs['nom']} a été créé.")
-    return RedirectResponse("/clients", status_code=303)

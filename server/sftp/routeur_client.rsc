@@ -48,7 +48,7 @@
                     :local c [:pick $mac $i ($i + 1)]
                     :if ($c != ":") do={ :set nom ($nom . $c) }
                 }
-                :local url ("sftp://" . $serveur . "/configs/" . $nom . ".rsc")
+                :local url ("sftp://sftp.operateur.lab/configs/" . $nom . ".rsc")
                 :do {
                     /tool fetch url=$url user=cpe password=$mdp dst-path="recu.rsc"
                     :delay 1s

@@ -13,6 +13,37 @@
 {% endblock %}
 
 {% block contenu %}
+{% macro ligne(i, redir, erreur) %}
+<div class="redirection{% if erreur %} redirection--erreur{% endif %}">
+          <div class="champ">
+            <label for="redir_proto_{{ i }}">Protocole</label>
+            <select id="redir_proto_{{ i }}" name="redir_proto">
+              <option value="tcp"{% if redir.proto != 'udp' %} selected{% endif %}>TCP</option>
+              <option value="udp"{% if redir.proto == 'udp' %} selected{% endif %}>UDP</option>
+            </select>
+          </div>
+          <div class="champ">
+            <label for="redir_port_ext_{{ i }}">Port externe</label>
+            <input id="redir_port_ext_{{ i }}" name="redir_port_ext" type="text" inputmode="numeric" maxlength="5"
+                   value="{{ redir.port_externe if redir.port_externe is not none else '' }}" placeholder="8080" autocomplete="off">
+          </div>
+          <div class="champ">
+            <label for="redir_ip_{{ i }}">Adresse interne</label>
+            <input id="redir_ip_{{ i }}" name="redir_ip" type="text" class="mono" pattern="{{ m.motif_ipv4 }}"
+                   value="{{ redir.ip_interne if redir.ip_interne is not none else '' }}" placeholder="192.168.88.20" autocomplete="off">
+          </div>
+          <div class="champ">
+            <label for="redir_port_int_{{ i }}">Port interne</label>
+            <input id="redir_port_int_{{ i }}" name="redir_port_int" type="text" inputmode="numeric" maxlength="5"
+                   value="{{ redir.port_interne if redir.port_interne is not none else '' }}" placeholder="80" autocomplete="off">
+          </div>
+          <div class="case ligne-redirection__suppr">
+            <input id="redir_suppr_{{ i }}" name="redir_suppr" type="checkbox" value="{{ i }}">
+            <label for="redir_suppr_{{ i }}">Supprimer</label>
+          </div>
+          {% if erreur %}<span class="champ__erreur redirection__erreur">{{ erreur }}</span>{% endif %}
+        </div>
+{% endmacro %}
 <a class="retour" href="/tableau-de-bord">← Mes routeurs</a>
 
 <div class="titre-page">
@@ -80,42 +111,14 @@
 
     <fieldset class="groupe">
       <legend>Redirections de ports (facultatif)</legend>
-      <p class="champ__aide sans-marge">Rendre un appareil du réseau local joignable depuis Internet. Une ligne vide est ignorée ; cochez « Supprimer » pour retirer une redirection.</p>
+      <p class="champ__aide sans-marge">Rendre un appareil du réseau local joignable depuis Internet. Une ligne vide est ignorée ; le bouton « Supprimer » retire immédiatement la ligne.</p>
       <div class="redirections">
         {% for redir in redirections %}
-        {% set i = loop.index0 %}
-        {% set erreur = erreurs.get('redirection_' ~ i) if erreurs else None %}
-        <div class="redirection{% if erreur %} redirection--erreur{% endif %}">
-          <div class="champ">
-            <label for="redir_proto_{{ i }}">Protocole</label>
-            <select id="redir_proto_{{ i }}" name="redir_proto">
-              <option value="tcp"{% if redir.proto != 'udp' %} selected{% endif %}>TCP</option>
-              <option value="udp"{% if redir.proto == 'udp' %} selected{% endif %}>UDP</option>
-            </select>
-          </div>
-          <div class="champ">
-            <label for="redir_port_ext_{{ i }}">Port externe</label>
-            <input id="redir_port_ext_{{ i }}" name="redir_port_ext" type="text" inputmode="numeric" maxlength="5"
-                   value="{{ redir.port_externe if redir.port_externe is not none else '' }}" placeholder="8080" autocomplete="off">
-          </div>
-          <div class="champ">
-            <label for="redir_ip_{{ i }}">Adresse interne</label>
-            <input id="redir_ip_{{ i }}" name="redir_ip" type="text" class="mono" pattern="{{ m.motif_ipv4 }}"
-                   value="{{ redir.ip_interne if redir.ip_interne is not none else '' }}" placeholder="192.168.88.20" autocomplete="off">
-          </div>
-          <div class="champ">
-            <label for="redir_port_int_{{ i }}">Port interne</label>
-            <input id="redir_port_int_{{ i }}" name="redir_port_int" type="text" inputmode="numeric" maxlength="5"
-                   value="{{ redir.port_interne if redir.port_interne is not none else '' }}" placeholder="80" autocomplete="off">
-          </div>
-          <div class="case ligne-redirection__suppr">
-            <input id="redir_suppr_{{ i }}" name="redir_suppr" type="checkbox" value="{{ i }}">
-            <label for="redir_suppr_{{ i }}">Supprimer</label>
-          </div>
-          {% if erreur %}<span class="champ__erreur redirection__erreur">{{ erreur }}</span>{% endif %}
-        </div>
+        {% set erreur = erreurs.get('redirection_' ~ loop.index0) if erreurs else None %}
+        {{ ligne(loop.index0, redir, erreur) }}
         {% endfor %}
       </div>
+      <template id="modele-redirection">{{ ligne('__i__', {}, None) }}</template>
       <div class="actions-formulaire">
         <button type="submit" name="action" value="ajouter_ligne" formnovalidate class="btn btn--secondaire btn--petit">+ Ajouter une redirection</button>
       </div>
@@ -142,3 +145,5 @@
 
 </div>
 {% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', path='js/redirections.js') }}" defer></script>{% endblock %}

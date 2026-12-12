@@ -1,4 +1,4 @@
-"""Mots de passe (bcrypt), jeton CSRF, limitation des tentatives, en-têtes de sécurité."""
+"""Vérification des mots de passe (bcrypt), jeton CSRF, limitation des tentatives, en-têtes de sécurité."""
 import hmac
 import secrets
 import time
@@ -10,11 +10,6 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 # ---------------------------------------------------------------- mots de passe
 _FACTICE = bcrypt.hashpw(b"mot de passe factice", bcrypt.gensalt(12))
-
-
-def hacher(mot_de_passe: str) -> str:
-    """Hash bcrypt ($2b$, coût 12). Le mot de passe doit avoir été validé (72 octets max)."""
-    return bcrypt.hashpw(mot_de_passe.encode("utf-8"), bcrypt.gensalt(12)).decode("ascii")
 
 
 def verifier(mot_de_passe: str, hash_stocke: str | None) -> bool:
@@ -76,13 +71,13 @@ class LimiteTentatives:
 
 # ---------------------------------------------------------------- en-têtes
 class EntetesSecurite(BaseHTTPMiddleware):
-    """CSP stricte : aucune ressource externe, aucun script, aucun style en ligne."""
+    """CSP stricte : aucune ressource externe, aucun script en ligne ni style en ligne."""
 
     async def dispatch(self, request, call_next):
         reponse = await call_next(request)
         reponse.headers.setdefault(
             "Content-Security-Policy",
-            "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; "
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; "
             "frame-ancestors 'none'; base-uri 'none'")
         reponse.headers.setdefault("X-Content-Type-Options", "nosniff")
         reponse.headers.setdefault("X-Frame-Options", "DENY")

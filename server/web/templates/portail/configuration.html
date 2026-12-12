@@ -72,7 +72,7 @@
     <p>Votre routeur utilise une adresse dynamique.</p>
     <div class="actions-formulaire">
       {{ m.action_confirmee('/routeurs/' ~ routeur.id ~ '/ip-fixe/attribuer', csrf_token, "Obtenir une IP fixe",
-                            "Une adresse IP fixe disponible va vous être attribuée. Confirmer ?",
+                            "L'adresse IP fixe est option payante. Si vous l'acceptez, une IP fixe disponible va vous être attribuée. Confirmer ?",
                             "Oui, attribuer une adresse") }}
     </div>
     {% endif %}

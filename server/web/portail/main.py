@@ -21,7 +21,7 @@ from commun.config_routeur import (ConfigRouteur, RedirectionPort, chemin_fichie
                                     ecrire_fichier, generer_rsc, nom_fichier_mac_pour)
 from commun.db import Client, Routeur, session_bdd
 from commun.parametres import parametres
-from commun.securite import EntetesSecurite, LimiteTentatives, hacher, jeton_csrf, verifier, verifier_csrf
+from commun.securite import EntetesSecurite, LimiteTentatives, jeton_csrf, verifier, verifier_csrf
 
 RACINE = Path(__file__).resolve().parent.parent
 P = parametres()

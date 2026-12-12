@@ -25,7 +25,7 @@
 /system script remove [find name="provisioning"]
 
 /system script add name=provisioning source={
-    :local mdp "CHANGE_MOI"
+    :local mdp "12345678"
     :local serveur "provisioning.operateur.lab"
     :local drapeau "provisioning-ok.txt"
 

@@ -19,6 +19,7 @@ from commun import erreurs as erreurs_html
 from commun import validation as v
 from commun.config_routeur import (ConfigRouteur, RedirectionPort, chemin_fichier, config_par_defaut,
                                     ecrire_fichier, generer_rsc, nom_fichier_mac_pour)
+from commun.ip_pool import attribuer as attribuer_ip
 from commun.db import Client, Routeur, session_bdd
 from commun.parametres import parametres
 from commun.securite import EntetesSecurite, LimiteTentatives, jeton_csrf, verifier, verifier_csrf
@@ -223,27 +224,31 @@ async def enregistrer_configuration(identifiant: int, request: Request, client: 
                                messages=[{"categorie": "succes", "texte": "Configuration générée et déposée sur le serveur de provisioning. Elle sera appliquée au prochain import par le routeur."}])
 
 
-@app.post("/routeurs/{identifiant}/ip-fixe", dependencies=[Depends(verifier_csrf)])
-def modifier_ip_fixe(identifiant: int, request: Request, ip_fixe: str = Form(""),
-                     client: Client = Depends(client_connecte), bdd: Session = Depends(session_bdd)):
+@app.post("/routeurs/{identifiant}/ip-fixe/attribuer", dependencies=[Depends(verifier_csrf)])
+def obtenir_ip_fixe(identifiant: int, request: Request, client: Client = Depends(client_connecte),
+                    bdd: Session = Depends(session_bdd)):
     routeur = routeur_du_client(identifiant, client, bdd)
+    if routeur.ip_fixe:
+        flash(request, "info", f"Votre routeur a déjà une IP fixe : {routeur.ip_fixe}.")
+    else:
+        ip = attribuer_ip(bdd, routeur)
+        if ip is None:
+            bdd.rollback()
+            flash(request, "erreur", "Aucune adresse IP fixe n'est disponible pour le moment.")
+        else:
+            bdd.commit()
+            flash(request, "succes", f"Adresse IP fixe attribuée : {ip}.")
+    return RedirectResponse(f"/routeurs/{identifiant}/configuration", status_code=303)
 
-    def reafficher(message: str):
-        config, lignes = _formulaire_par_defaut(routeur.mac)
-        return _page_configuration(request, routeur, config=config, redirections=lignes,
-                                   erreurs={"ip_fixe": message}, statut=422, ip_saisie=ip_fixe)
 
-    try:
-        nouvelle = v.ip_fixe(ip_fixe, P.ip_fixe_debut, P.ip_fixe_fin)
-    except v.ErreurSaisie as e:
-        return reafficher(str(e))
-    try:
-        routeur.ip_fixe = str(nouvelle) if nouvelle else None
+@app.post("/routeurs/{identifiant}/ip-fixe/liberer", dependencies=[Depends(verifier_csrf)])
+def liberer_ip_fixe(identifiant: int, request: Request, client: Client = Depends(client_connecte),
+                    bdd: Session = Depends(session_bdd)):
+    routeur = routeur_du_client(identifiant, client, bdd)
+    if routeur.ip_fixe:
+        routeur.ip_fixe = None
         bdd.commit()
-    except IntegrityError:
-        bdd.rollback()
-        return reafficher("Cette adresse est déjà attribuée à un autre routeur.")
-    flash(request, "succes", "Adresse IP fixe enregistrée." if nouvelle else "Adresse IP fixe retirée : le routeur sera en adressage dynamique.")
+        flash(request, "succes", "Adresse IP fixe libérée : le routeur sera en adressage dynamique.")
     return RedirectResponse(f"/routeurs/{identifiant}/configuration", status_code=303)
 
 

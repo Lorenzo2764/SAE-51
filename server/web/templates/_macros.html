@@ -81,6 +81,18 @@
 
 
 {#- Bouton de suppression avec confirmation, sans JavaScript (élément <details>) -#}
+{#- Bouton + confirmation sans JavaScript (élément <details>) : l'action n'est envoyée qu'après « Oui » -#}
+{% macro action_confirmee(action, jeton, libelle, question, bouton, danger=False) -%}
+<details class="confirmer">
+  <summary class="btn btn--secondaire btn--petit">{{ libelle }}</summary>
+  <form method="post" action="{{ action }}" class="confirmer__corps">
+    {{ csrf(jeton) }}
+    <span class="confirmer__question">{{ question }}</span>
+    <button type="submit" class="btn {{ 'btn--danger' if danger else 'btn--primaire' }} btn--petit">{{ bouton }}</button>
+  </form>
+</details>
+{%- endmacro %}
+
 {% macro suppression(action, jeton, libelle='Supprimer', question='Confirmer ?') -%}
 <details class="confirmer">
   <summary class="btn btn--secondaire btn--petit">{{ libelle }}</summary>

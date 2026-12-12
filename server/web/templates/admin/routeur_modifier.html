@@ -19,14 +19,26 @@
     {{ m.champ('mac', 'Adresse MAC', valeur=routeur.mac, requis=True, mono=True, motif=m.motif_mac,
                autocomplete='off', erreurs=erreurs,
                aide="Modifier la MAC change l'autorisation DHCP : le routeur actuel ne recevra plus de bail.") }}
-    {{ m.champ('ip_fixe', 'IP fixe (option)', valeur=routeur.ip_fixe, motif=m.motif_ipv4, mono=True,
-               autocomplete='off', inputmode='decimal', erreurs=erreurs,
-               aide="Laisser vide pour retirer l'option. Plage réservée : " ~ (plage_ip_fixe|default('203.0.113.10 à 203.0.113.99')) ~ ".") }}
     {{ m.choix_client('id_client', 'Client', clients, choisi=routeur.id_client, erreurs=erreurs) }}
     <div class="actions-formulaire">
       <button type="submit" class="btn btn--primaire">Enregistrer les modifications</button>
       <a class="btn btn--secondaire" href="/routeurs">Annuler</a>
     </div>
   </form>
+</section>
+
+<section class="carte carte--etroite" aria-labelledby="titre-ip">
+  <h2 class="carte__titre" id="titre-ip">Adresse IP fixe</h2>
+  {% if routeur.ip_fixe %}
+  <p>IP fixe actuelle : <span class="mac">{{ routeur.ip_fixe }}</span></p>
+  {{ m.action_confirmee('/routeurs/' ~ routeur.id ~ '/ip-fixe/liberer', csrf_token, "Libérer l'IP fixe",
+                        "L'adresse sera rendue au pool et le routeur repassera en dynamique. Confirmer ?",
+                        "Oui, libérer l'adresse", danger=True) }}
+  {% else %}
+  <p>Aucune IP fixe : le routeur est en adressage dynamique.</p>
+  {{ m.action_confirmee('/routeurs/' ~ routeur.id ~ '/ip-fixe/attribuer', csrf_token, "Attribuer une IP fixe",
+                        "Une adresse libre de la plage va être attribuée à ce routeur. Confirmer ?",
+                        "Oui, attribuer une adresse") }}
+  {% endif %}
 </section>
 {% endblock %}

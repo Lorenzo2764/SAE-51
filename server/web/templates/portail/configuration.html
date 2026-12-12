@@ -59,19 +59,25 @@
 
   <div class="colonne-formulaires">
 
-  <form method="post" action="/routeurs/{{ routeur.id }}/ip-fixe" class="formulaire">
-    {{ m.csrf(csrf_token) }}
-    <fieldset class="groupe">
-      <legend>Adresse IP publique</legend>
-      {{ m.champ('ip_fixe', 'IP fixe', valeur=routeur.ip_fixe, mono=True, motif=m.motif_ipv4,
-                 placeholder='Dynamique (laisser vide)', autocomplete='off', erreurs=erreurs,
-                 aide='Choisissez une adresse entre ' ~ (plage_ip_fixe.debut if plage_ip_fixe else '203.0.113.10') ~ ' et ' ~ (plage_ip_fixe.fin if plage_ip_fixe else '203.0.113.99') ~ ', ou laissez vide pour une adresse dynamique.') }}
-      <p class="champ__aide sans-marge">Le changement est appliqué au prochain renouvellement du bail DHCP : redémarrez le routeur pour l'obtenir immédiatement.</p>
-      <div class="actions-formulaire">
-        <button type="submit" class="btn btn--secondaire">Enregistrer l'adresse</button>
-      </div>
-    </fieldset>
-  </form>
+  <fieldset class="groupe">
+    <legend>Adresse IP publique</legend>
+    {% if routeur.ip_fixe %}
+    <p>IP fixe actuelle : <span class="mac">{{ routeur.ip_fixe }}</span></p>
+    <div class="actions-formulaire">
+      {{ m.action_confirmee('/routeurs/' ~ routeur.id ~ '/ip-fixe/liberer', csrf_token, "Libérer l'IP fixe",
+                            "Votre adresse IP fixe sera rendue et votre routeur repassera en adressage dynamique. Confirmer ?",
+                            "Oui, libérer l'adresse", danger=True) }}
+    </div>
+    {% else %}
+    <p>Votre routeur utilise une adresse dynamique.</p>
+    <div class="actions-formulaire">
+      {{ m.action_confirmee('/routeurs/' ~ routeur.id ~ '/ip-fixe/attribuer', csrf_token, "Obtenir une IP fixe",
+                            "Une adresse IP fixe disponible va vous être attribuée. Confirmer ?",
+                            "Oui, attribuer une adresse") }}
+    </div>
+    {% endif %}
+    <p class="champ__aide sans-marge">Le changement est appliqué au prochain renouvellement du bail DHCP : redémarrez le routeur pour l'obtenir immédiatement.</p>
+  </fieldset>
 
   <form method="post" action="/routeurs/{{ routeur.id }}/configuration" class="formulaire">
     {{ m.csrf(csrf_token) }}

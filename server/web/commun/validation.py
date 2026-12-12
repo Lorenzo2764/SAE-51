@@ -15,9 +15,6 @@ class ErreurSaisie(ValueError):
 
 _MAC = re.compile(r"^[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}$")
 _HOSTNAME = re.compile(r"^[a-z0-9]([a-z0-9-]{0,29}[a-z0-9])?$")
-_EMAIL = re.compile(r"^[^@\s<>\"']{1,64}@[^@\s<>\"']{1,190}\.[^@\s<>\"']{2,}$")
-_TELEPHONE = re.compile(r"^[0-9+ .()-]{6,20}$")
-_NOM = re.compile(r"^[^\x00-\x1f<>]{1,100}$")
 _CHIFFRES = re.compile(r"^[0-9]{1,5}$")
 _IPV4 = re.compile(r"^[0-9]{1,3}(\.[0-9]{1,3}){3}$")
 
@@ -135,39 +132,6 @@ def proto(valeur: str) -> str:
         raise ErreurSaisie("Protocole invalide (TCP ou UDP).")
     return valeur
 
-
-def email(valeur: str) -> str:
-    valeur = (valeur or "").strip().lower()
-    if len(valeur) > 255 or not _EMAIL.match(valeur):
-        raise ErreurSaisie("Adresse e-mail invalide.")
-    return valeur
-
-
-def nom_personne(valeur: str, libelle: str) -> str:
-    valeur = " ".join((valeur or "").split())
-    if not _NOM.match(valeur):
-        raise ErreurSaisie(f"{libelle} obligatoire (100 caractères maximum, sans caractère spécial).")
-    return valeur
-
-
-def telephone(valeur: str) -> str | None:
-    valeur = (valeur or "").strip()
-    if not valeur:
-        return None
-    if not _TELEPHONE.match(valeur):
-        raise ErreurSaisie("Numéro de téléphone invalide.")
-    return valeur
-
-
-def mot_de_passe(valeur: str) -> str:
-    """bcrypt ne traite que 72 octets : on refuse plus long plutôt que de tronquer en silence."""
-    valeur = valeur or ""
-    octets = len(valeur.encode("utf-8"))
-    if len(valeur) < 8:
-        raise ErreurSaisie("Le mot de passe doit contenir au moins 8 caractères.")
-    if octets > 72:
-        raise ErreurSaisie("Le mot de passe est trop long (72 octets maximum, soit environ 72 caractères sans accent).")
-    return valeur
 
 
 class ErreursChamps(ErreurSaisie):

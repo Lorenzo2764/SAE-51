@@ -20,10 +20,8 @@
       {{ m.champ('mac', 'Adresse MAC', valeur=formulaire.mac if formulaire else '', requis=True, mono=True,
                  motif=m.motif_mac, placeholder='08:00:27:AA:BB:CC', autocomplete='off',
                  aide="MAC de l'interface WAN (ether1) du routeur client.", erreurs=erreurs) }}
-      {{ m.champ('ip_fixe', 'IP fixe (option)', valeur=formulaire.ip_fixe if formulaire else '',
-                 motif=m.motif_ipv4, placeholder='203.0.113.20', mono=True, autocomplete='off', inputmode='decimal',
-                 aide="Laisser vide si le client n'a pas souscrit l'option. Plage réservée : " ~ (plage_ip_fixe|default('203.0.113.10 à 203.0.113.99')) ~ ".",
-                 erreurs=erreurs) }}
+      {{ m.case('attribuer_ip', 'Attribuer une IP fixe (option)', coche=formulaire.attribuer_ip if formulaire else False,
+                aide="Une adresse libre de la plage " ~ (plage_ip_fixe|default('203.0.113.10 à 203.0.113.99')) ~ " est choisie automatiquement.") }}
       {{ m.choix_client('id_client', 'Client', clients, choisi=formulaire.id_client if formulaire else None, erreurs=erreurs) }}
       <div class="actions-formulaire">
         <button type="submit" class="btn btn--primaire">Enregistrer le routeur</button>

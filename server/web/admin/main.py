@@ -22,6 +22,7 @@ from commun import erreurs as erreurs_html
 from commun import validation as v
 from commun.config_routeur import config_par_defaut, deplacer_fichier, ecrire_fichier, generer_rsc, supprimer_fichier
 from commun.db import Client, Routeur, session_bdd
+from commun.ip_pool import attribuer
 from commun.parametres import parametres
 from commun.securite import EntetesSecurite, jeton_csrf, verifier_csrf
 
@@ -81,13 +82,12 @@ def page_routeurs(request: Request, bdd: Session = Depends(session_bdd)):
                                                   "clients": _clients_pour_liste(bdd)})
 
 
-def _valider_routeur(bdd: Session, mac: str, ip_fixe: str, id_client: str,
+def _valider_routeur(bdd: Session, mac: str, id_client: str,
                      routeur_id: int | None = None) -> tuple[dict, dict]:
     """Renvoie (valeurs normalisées, erreurs par champ)."""
     valeurs: dict = {}
     erreurs: dict[str, str] = {}
-    for champ, fonction, args in (("mac", v.mac, (mac,)),
-                                  ("ip_fixe", v.ip_fixe, (ip_fixe, P.ip_fixe_debut, P.ip_fixe_fin))):
+    for champ, fonction, args in (("mac", v.mac, (mac,)),):
         try:
             valeurs[champ] = fonction(*args)
         except v.ErreurSaisie as e:
@@ -101,11 +101,6 @@ def _valider_routeur(bdd: Session, mac: str, ip_fixe: str, id_client: str,
         autre = bdd.scalar(select(Routeur).where(Routeur.mac == valeurs["mac"], Routeur.id != (routeur_id or 0)))
         if autre:
             erreurs["mac"] = "Cette adresse MAC est déjà enregistrée."
-    if valeurs.get("ip_fixe"):
-        valeurs["ip_fixe"] = str(valeurs["ip_fixe"])
-        autre = bdd.scalar(select(Routeur).where(Routeur.ip_fixe == valeurs["ip_fixe"], Routeur.id != (routeur_id or 0)))
-        if autre:
-            erreurs["ip_fixe"] = "Cette adresse est déjà attribuée à un autre routeur."
     return valeurs, erreurs
 
 
@@ -119,21 +114,24 @@ def _erreur_integrite(e: IntegrityError) -> dict[str, str]:
 
 
 @app.post("/routeurs", dependencies=[Depends(verifier_csrf)])
-def creer_routeur(request: Request, mac: str = Form(""), ip_fixe: str = Form(""), id_client: str = Form(""),
+def creer_routeur(request: Request, mac: str = Form(""), attribuer_ip: str = Form(""), id_client: str = Form(""),
                   bdd: Session = Depends(session_bdd)):
     def echec(erreurs):
         flash(request, "erreur", "Le routeur n'a pas été enregistré : corrigez les champs signalés.")
         return rendre(request, "admin/routeurs.html", {
             "page_active": "routeurs", "routeurs": _liste_routeurs(bdd), "clients": _clients_pour_liste(bdd),
-            "formulaire": {"mac": mac, "ip_fixe": ip_fixe, "id_client": id_client}, "erreurs": erreurs}, 422)
+            "formulaire": {"mac": mac, "attribuer_ip": bool(attribuer_ip), "id_client": id_client}, "erreurs": erreurs}, 422)
 
-    valeurs, erreurs = _valider_routeur(bdd, mac, ip_fixe, id_client)
+    valeurs, erreurs = _valider_routeur(bdd, mac, id_client)
     if erreurs:
         return echec(erreurs)
-    routeur = Routeur(mac=valeurs["mac"], ip_fixe=valeurs.get("ip_fixe"), id_client=valeurs["id_client"])
+    routeur = Routeur(mac=valeurs["mac"], id_client=valeurs["id_client"])
+    pool_vide = False
     try:
         bdd.add(routeur)
         bdd.flush()
+        if attribuer_ip:
+            pool_vide = attribuer(bdd, routeur) is None
         # Fichier par défaut : le routeur doit trouver sa configuration dès son premier démarrage.
         ecrire_fichier(routeur.mac, generer_rsc(routeur.mac, config_par_defaut(routeur.mac)))
         bdd.commit()
@@ -144,6 +142,8 @@ def creer_routeur(request: Request, mac: str = Form(""), ip_fixe: str = Form("")
         bdd.rollback()
         raise HTTPException(status_code=500, detail="Impossible d'écrire le fichier de configuration.") from None
     flash(request, "succes", f"Le routeur {routeur.mac} a été enregistré.")
+    if pool_vide:
+        flash(request, "erreur", "Aucune IP fixe disponible : le routeur est enregistré en adressage dynamique.")
     return RedirectResponse("/routeurs", status_code=303)
 
 
@@ -163,7 +163,7 @@ def page_modifier(identifiant: int, request: Request, bdd: Session = Depends(ses
 
 
 @app.post("/routeurs/{identifiant}/modifier", dependencies=[Depends(verifier_csrf)])
-def modifier_routeur(identifiant: int, request: Request, mac: str = Form(""), ip_fixe: str = Form(""),
+def modifier_routeur(identifiant: int, request: Request, mac: str = Form(""),
                      id_client: str = Form(""), bdd: Session = Depends(session_bdd)):
     routeur = _routeur(bdd, identifiant)
     ancienne_mac = routeur.mac
@@ -172,13 +172,13 @@ def modifier_routeur(identifiant: int, request: Request, mac: str = Form(""), ip
         flash(request, "erreur", "Le routeur n'a pas été modifié : corrigez les champs signalés.")
         return rendre(request, "admin/routeur_modifier.html", {
             "page_active": "routeurs", "clients": _clients_pour_liste(bdd), "erreurs": erreurs,
-            "routeur": {"id": routeur.id, "mac": mac, "ip_fixe": ip_fixe, "id_client": id_client}}, 422)
+            "routeur": {"id": routeur.id, "mac": mac, "ip_fixe": routeur.ip_fixe, "id_client": id_client}}, 422)
 
-    valeurs, erreurs = _valider_routeur(bdd, mac, ip_fixe, id_client, routeur_id=routeur.id)
+    valeurs, erreurs = _valider_routeur(bdd, mac, id_client, routeur_id=routeur.id)
     if erreurs:
         return echec(erreurs)
     try:
-        routeur.mac, routeur.ip_fixe, routeur.id_client = valeurs["mac"], valeurs.get("ip_fixe"), valeurs["id_client"]
+        routeur.mac, routeur.id_client = valeurs["mac"], valeurs["id_client"]
         bdd.flush()
         if ancienne_mac != valeurs["mac"]:
             deplacer_fichier(ancienne_mac, valeurs["mac"])   # le fichier suit la nouvelle MAC
@@ -191,6 +191,32 @@ def modifier_routeur(identifiant: int, request: Request, mac: str = Form(""), ip
         raise HTTPException(status_code=500, detail="Impossible d'écrire le fichier de configuration.") from None
     flash(request, "succes", "Routeur modifié.")
     return RedirectResponse("/routeurs", status_code=303)
+
+
+@app.post("/routeurs/{identifiant}/ip-fixe/attribuer", dependencies=[Depends(verifier_csrf)])
+def obtenir_ip_fixe(identifiant: int, request: Request, bdd: Session = Depends(session_bdd)):
+    routeur = _routeur(bdd, identifiant)
+    if routeur.ip_fixe:
+        flash(request, "info", f"Ce routeur a déjà une IP fixe : {routeur.ip_fixe}.")
+    else:
+        ip = attribuer(bdd, routeur)
+        if ip is None:
+            bdd.rollback()
+            flash(request, "erreur", "Aucune adresse IP fixe n'est disponible dans la plage.")
+        else:
+            bdd.commit()
+            flash(request, "succes", f"Adresse IP fixe attribuée : {ip}.")
+    return RedirectResponse(f"/routeurs/{identifiant}/modifier", status_code=303)
+
+
+@app.post("/routeurs/{identifiant}/ip-fixe/liberer", dependencies=[Depends(verifier_csrf)])
+def liberer_ip_fixe(identifiant: int, request: Request, bdd: Session = Depends(session_bdd)):
+    routeur = _routeur(bdd, identifiant)
+    if routeur.ip_fixe:
+        routeur.ip_fixe = None
+        bdd.commit()
+        flash(request, "succes", "Adresse IP fixe libérée.")
+    return RedirectResponse(f"/routeurs/{identifiant}/modifier", status_code=303)
 
 
 @app.post("/routeurs/{identifiant}/supprimer", dependencies=[Depends(verifier_csrf)])
